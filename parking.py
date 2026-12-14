@@ -5,10 +5,11 @@ from contextlib import contextmanager
 from pathlib import Path
 import re
 import sqlite3
+import os
 import time
 
 ROOT = Path(__file__).resolve().parent
-DATABASE = ROOT / "parking.sqlite3"
+DATABASE = Path(os.environ.get("PARKING_DB_PATH", str(ROOT / "parking.sqlite3")))
 RATE = 20
 ZONE_PREFIXES = {"A": "S", "B": "S", "C": "F", "D": "V"}
 VEHICLE_BAYS = {
@@ -24,9 +25,10 @@ PASS_PLANS = {"Monthly": (1, 300), "Yearly": (12, 3000)}
 
 @contextmanager
 def database(write=False):
-    connection = sqlite3.connect(DATABASE)
+    connection = sqlite3.connect(DATABASE, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 10000")
     try:
         if write:
             connection.execute("BEGIN IMMEDIATE")
@@ -37,6 +39,7 @@ def database(write=False):
 
 
 def initialize():
+    DATABASE.parent.mkdir(parents=True, exist_ok=True)
     with database() as db:
         db.executescript((ROOT / "schema.sql").read_text())
     with database(write=True) as db:
@@ -191,6 +194,8 @@ def check_in(db, data):
         SELECT id FROM passes WHERE plate = ? AND starts <= ? AND expires > ?
     """, (plate, today, today)).fetchone()
     attempted_pass = data.get("use_pass", True)
+    if type(attempted_pass) is not bool:
+        raise ValueError("Choose whether to use a parking pass or pay per use.")
     if attempted_pass and not permit and db.execute(
         "SELECT 1 FROM passes WHERE plate = ? AND expires <= ?", (plate, today)
     ).fetchone():
@@ -241,6 +246,25 @@ def check_out(db, data):
     minutes, remainder = divmod(seconds, 60)
     return {"message": f"{plate} checked out after {minutes}m {remainder}s. Fee ₹{fee}. Slot {session['slot']} released."}
 
+
+
+def log_incident(db, data):
+    plate = normalize_plate(data["plate"])
+    reason = data["reason"]
+    allowed = {
+        "Unauthorized parking",
+        "Wrong bay type",
+        "Blocked access",
+        "Parking in a reserved bay",
+        "Other rule violation",
+    }
+    if reason not in allowed:
+        raise ValueError("Choose a valid violation type.")
+    if db.execute("SELECT 1 FROM vehicles WHERE plate = ?", (plate,)).fetchone() is None:
+        raise ValueError("Register the vehicle before logging a violation.")
+    db.execute("INSERT INTO incidents(plate, occurred, reason) VALUES (?, ?, ?)",
+               (plate, int(time.time()), reason))
+    return {"message": f"Violation recorded for {plate}."}
 
 def dashboard(db, selected_date):
     day = date.fromisoformat(selected_date) if selected_date else date.today()

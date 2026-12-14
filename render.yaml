@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: parking-partner
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PARKING_DB_PATH
+        value: /var/data/parking.sqlite3
+      - key: PARKING_ADMIN_PASSWORD
+        sync: false
+    disk:
+      name: parking-partner-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -196,13 +196,79 @@ button:active,.button:active { transform:translateY(1px); }
     mix-blend-mode:multiply;
 }
 .hero-art { overflow:hidden; border-radius:24px; }
-.hero-parking-image {
-    display:block; width:min(100%,510px); height:auto; aspect-ratio:1;
-    object-fit:contain; mix-blend-mode:multiply;
-    transform:perspective(800px) rotateX(var(--hero-tilt,0deg))
-              rotateY(var(--hero-turn,0deg)) scale(1.13);
+.hero-art { gap:14px; padding:18px 14px; }
+.parking-scene {
+    position:relative; isolation:isolate; overflow:hidden;
+    width:min(100%,490px); aspect-ratio:1.55;
+    border-radius:16px; border:5px solid #616d5e;
+    background:#353e36; box-shadow:0 8px 0 #222c24,0 16px 22px #25322133;
+    transform:perspective(800px) rotateX(calc(12deg + var(--hero-tilt,0deg)))
+              rotateZ(calc(-7deg + var(--hero-turn,0deg)));
     transition:transform .24s ease-out;
 }
+.scene-bays { position:absolute; inset:9% 10% 45%; display:grid; grid-template-columns:repeat(3,1fr); }
+.scene-bay { position:relative; background:#465548; border:2px solid #b7c5b0; border-bottom:0; }
+.scene-target { background:#546d52; border-color:#c8e3ae; }
+.scene-lane { position:absolute; inset:55% 0 8%; border-bottom:2px dashed #a6b49d; }
+.scene-car,.scene-parked {
+    display:block; position:absolute; width:19%; height:13%;
+    border-radius:24% 34% 32% 24%; background:#d66540;
+    box-shadow:0 4px 6px #111b16a0,inset 0 2px #ffffff43;
+}
+.scene-car { left:50%; top:31%; transform:translate(-50%,-50%) rotate(-90deg); }
+.scene-car::before,.scene-parked::before {
+    content:""; position:absolute; inset:16% 27% 16% 25%; border-radius:30%;
+    background:linear-gradient(90deg,#273736 0 18%,#ed8f68 18% 66%,#314747 66%);
+}
+.scene-car {
+    width:20%; height:14%;
+    background:linear-gradient(180deg,#a9432d,#e87951 21%,#ce5635 63%,#a73e29);
+    box-shadow:0 4px 6px #131b13a0,inset 0 1px #ffd2b176;
+    animation:parking-loop 11s linear infinite;
+}
+.scene-car::before {
+    inset:14% 20% 14% 19%;
+    background:linear-gradient(90deg,#283a3d 0 19%,#ed936e 20% 63%,#2b4242 65% 93%,#f5ad89 94%);
+    box-shadow:inset 0 1px #ffffff54;
+}
+.scene-car::after {
+    content:""; position:absolute; inset:0 9%;
+    border-radius:29%; box-shadow:inset 0 -2px #5b281d77;
+    pointer-events:none;
+}
+.scene-car span {
+    position:absolute; inset:12% 4%;
+    background:
+        radial-gradient(ellipse 9% 17% at 97% 10%,#fff4cd 85%,transparent 100%),
+        radial-gradient(ellipse 9% 17% at 97% 90%,#fff4cd 85%,transparent 100%),
+        radial-gradient(ellipse 7% 14% at 3% 10%,#ff655a 85%,transparent 100%),
+        radial-gradient(ellipse 7% 14% at 3% 90%,#ff655a 85%,transparent 100%);
+}
+.scene-parked { width:60%; height:23%; left:50%; top:48%; transform:translate(-50%,-50%) rotate(-90deg); background:#718d82; }
+.scene-parked::before { background:#2f4946; }
+.scene-bay:last-child .scene-parked { background:#d4bb73; }
+@keyframes parking-loop {
+    0%   { left:-13%; top:75%; transform:translate(-50%,-50%) rotate(0deg); }
+    17%  { left:33%;  top:75%; transform:translate(-50%,-50%) rotate(0deg); }
+    22%  { left:43%;  top:72%; transform:translate(-50%,-50%) rotate(-27deg); }
+    27%  { left:49%;  top:64%; transform:translate(-50%,-50%) rotate(-65deg); }
+    32%  { left:50%;  top:53%; transform:translate(-50%,-50%) rotate(-90deg); animation-timing-function:ease-out; }
+    42%,63% { left:50%; top:31%; transform:translate(-50%,-50%) rotate(-90deg); }
+    70%  { left:50%;  top:51%; transform:translate(-50%,-50%) rotate(-90deg); }
+    76%  { left:53%;  top:64%; transform:translate(-50%,-50%) rotate(-120deg); }
+    81%  { left:64%;  top:74%; transform:translate(-50%,-50%) rotate(-163deg); }
+    84%  { left:70%;  top:75%; transform:translate(-50%,-50%) rotate(-180deg); animation-timing-function:ease-in; }
+    100% { left:-13%; top:75%; transform:translate(-50%,-50%) rotate(-180deg); }
+}
+
+
+/* Administrator and occupancy improvements */
+.admin-panel { margin: 1rem 0; }
+.admin-login { display:flex; align-items:end; flex-wrap:wrap; gap:1rem; margin-top:.75rem; }
+.admin-login label { flex:1 1 240px; }
+.admin-login input, .admin-login select { width:100%; }
+.admin-panel [hidden], .capacity-form[hidden], #incident-admin[hidden] { display:none !important; }
+.metric small { display:block; color:var(--muted, #64748b); font-size:.78rem; margin-top:.2rem; }
 </style>
 </head>
 <body>
@@ -228,7 +294,11 @@ button:active,.button:active { transform:translateY(1px); }
 <div class="hero-actions"><a class="button" href="#map">View live parking <span aria-hidden="true">↗</span></a><a class="button secondary" href="#gate">Open gate desk</a></div>
 </div>
 <div class="hero-art" id="hero-art">
-<img class="hero-parking-image" src="data:image/webp;base64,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" alt="Red car beside a parking sign" width="800" height="800">
+<div class="parking-scene" role="img" aria-label="A car turns from the drive aisle into the middle parking bay.">
+<div class="scene-bays" aria-hidden="true"><div class="scene-bay"><span class="scene-parked"></span></div><div class="scene-bay scene-target"></div><div class="scene-bay"><span class="scene-parked"></span></div></div>
+<div class="scene-lane" aria-hidden="true"></div>
+<span class="scene-car" aria-hidden="true"><span></span></span>
+</div>
 </div>
 </div>
 <section aria-labelledby="facilities-title" class="facilities">
@@ -243,6 +313,14 @@ button:active,.button:active { transform:translateY(1px); }
 <section id="map" class="page" hidden>
 <div class="page-heading"><h1>Live parking map</h1><p>Check availability across zones and inspect individual bays.</p></div>
 <section class="metrics" aria-label="Live parking totals" id="metrics"></section>
+<section class="panel admin-panel" aria-labelledby="admin-title">
+<div class="heading"><div><h2 id="admin-title">Administrator controls</h2><p>Only an authenticated administrator can change parking capacity or record violations.</p></div><button type="button" id="admin-logout" hidden>Sign out</button></div>
+<form id="admin-login" class="admin-login">
+<label>Admin password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label>
+<button>Admin sign in</button>
+</form>
+<p id="admin-login-status" class="feedback" role="status"></p>
+</section>
 <section class="panel" aria-labelledby="map-title">
 <div class="heading">
 <div><h2 id="map-title">Live 3D parking map</h2><p>Select a zone or a bay to see its status.</p></div>
@@ -259,7 +337,7 @@ button:active,.button:active { transform:translateY(1px); }
 </div>
 <p class="model-info" id="model-info" aria-live="polite"></p>
 <div class="map-legend"><span class="legend free"><i></i> Available</span><span class="legend"><i></i> Occupied</span></div>
-<form id="capacity" class="capacity-form">
+<form id="capacity" class="capacity-form" hidden>
 <label>Two-wheeler bays<input name="Two-wheeler" type="number" min="0" max="50" step="1" required></label>
 <label>Four-wheeler bays<input name="Four-wheeler" type="number" min="0" max="50" step="1" required></label>
 <label>Large vehicle bays<input name="Large vehicle" type="number" min="0" max="50" step="1" required></label>
@@ -303,7 +381,18 @@ button:active,.button:active { transform:translateY(1px); }
 <div class="columns"><article class="panel"><h3>Hourly occupancy</h3><p>Number of bays occupied at the start of each hour.</p><div id="chart" class="chart"></div></article>
 <article class="panel"><h3>Traffic by zone</h3><div id="traffic"></div></article></div>
 <div class="panel records"><h3>Parking sessions</h3><p>Most recent 30 sessions overlapping the selected day.</p><div id="sessions"></div></div>
-<div class="panel records"><h3>Incident log</h3><div id="incidents"></div></div>
+<div class="panel records"><h3>Incident log</h3>
+<form id="incident-admin" class="admin-login" hidden>
+<label>Vehicle number<input name="plate" maxlength="15" required placeholder="Vehicle plate number"></label>
+<label>Violation type<select name="reason" required>
+<option value="Unauthorized parking">Unauthorized parking</option>
+<option value="Wrong bay type">Wrong bay type</option>
+<option value="Blocked access">Blocked access</option>
+<option value="Parking in a reserved bay">Parking in a reserved bay</option>
+<option value="Other rule violation">Other rule violation</option>
+</select></label><button>Record violation</button>
+</form><p id="incident-admin-status" class="feedback" role="status"></p>
+<div id="incidents"></div></div>
 </section>
 </main>
 <script>
@@ -349,6 +438,41 @@ function bindForm(id, action) {
         }
     });
 }
+
+function setAdminState(authenticated) {
+    byId("admin-login").hidden = authenticated;
+    byId("admin-logout").hidden = !authenticated;
+    byId("capacity").hidden = !authenticated;
+    byId("capacity-status").hidden = !authenticated;
+    byId("incident-admin").hidden = !authenticated;
+}
+
+async function refreshAdminStatus() {
+    try {
+        const result = await request("/api/admin/status");
+        setAdminState(result.authenticated);
+    } catch (_) {
+        setAdminState(false);
+    }
+}
+
+bindForm("admin-login", async ({password}, form) => {
+    const result = await request("/api/admin/login", {password});
+    form.reset();
+    feedback("admin-login-status", result.message);
+    setAdminState(true);
+    await refreshDashboard();
+});
+
+byId("admin-logout").addEventListener("click", async () => {
+    try {
+        const result = await request("/api/admin/logout", {});
+        setAdminState(false);
+        feedback("admin-login-status", result.message);
+    } catch (error) {
+        feedback("admin-login-status", error.message, true);
+    }
+});
 
 bindForm("lookup", async ({phone}) => {
     byId("entry").hidden = true;
@@ -398,8 +522,11 @@ function renderTable(id, headings, rows) {
 
 function renderSlots(slots) {
     const occupied = slots.filter(slot => slot.plate).length;
+    const available = slots.length - occupied;
+    const occupancy = slots.length ? Math.round((occupied / slots.length) * 100) : 0;
     byId("metrics").replaceChildren(...[
-        ["Capacity", slots.length], ["Available", slots.length - occupied], ["Occupied", occupied]
+        ["Capacity", slots.length], ["Available", available], ["Occupied", occupied],
+        ["Occupancy", occupancy + "%"]
     ].map(([label, value]) => {
         const card = element("article", undefined, "metric");
         card.append(element("p", label), element("strong", value));
@@ -520,6 +647,13 @@ bindForm("capacity", async data => {
     await refreshDashboard();
 });
 
+bindForm("incident-admin", async data => {
+    const result = await request("/api/incidents", data);
+    feedback("incident-admin-status", result.message);
+    byId("incident-admin").reset();
+    await refreshDashboard();
+});
+
 function renderChart(hourly, zones) {
     const samples = hourly.map(sample => zones.reduce((sum, zone) => sum + sample[zone], 0));
     const highest = Math.max(1, ...samples);
@@ -628,10 +762,30 @@ for (const image of document.querySelectorAll("[data-vehicle-art]")) {
     image.src = vehicleImages[image.dataset.vehicleArt];
 }
 showPage();
-setInterval(() => {
-    if (!document.hidden && !byId("capacity").contains(document.activeElement)
-        && (!byId("map").hidden || !byId("reports").hidden)) refreshDashboard();
-}, 5000);
+refreshAdminStatus();
+
+// Schedule the next refresh only after the previous refresh finishes. This avoids
+// overlapping timer requests when the server or network is slow.
+let liveRefreshTimer = null;
+function scheduleLiveRefresh() {
+    if (liveRefreshTimer !== null) clearTimeout(liveRefreshTimer);
+    liveRefreshTimer = null;
+    const activePage = !byId("map").hidden || !byId("reports").hidden;
+    if (document.hidden || !activePage) return;
+    liveRefreshTimer = setTimeout(async () => {
+        liveRefreshTimer = null;
+        await refreshDashboard();
+        scheduleLiveRefresh();
+    }, 5000);
+}
+const originalShowPage = showPage;
+showPage = function () {
+    originalShowPage();
+    scheduleLiveRefresh();
+};
+window.addEventListener("hashchange", scheduleLiveRefresh);
+document.addEventListener("visibilitychange", scheduleLiveRefresh);
+scheduleLiveRefresh();
 </script>
 </body>
 </html>

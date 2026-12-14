@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+parking.sqlite3
+admin.secret
+.env
+.venv/
