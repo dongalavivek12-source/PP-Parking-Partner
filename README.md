@@ -1,46 +1,263 @@
-# Parking Partner — Auto Parking Management System
+# 🚗 Parking Partner – Smart Campus Parking Management System
 
-A Python + SQLite + HTML/CSS/JavaScript campus parking application. It supports owner and vehicle registration, permit passes, vehicle entry/exit, vehicle-compatible slot allocation, a 3D parking map, reports, and incident records.
+**Parking Partner** is a Python-based parking management application designed to make campus parking easier, faster and more organized.
 
-## Run locally (Windows)
+It helps manage vehicle registrations, parking permits, vehicle entry and exit, parking slot allocation, and parking availability through a single web application.
 
-1. Install Python 3.10 or newer.
-2. Extract the ZIP.
-3. Double-click `start.bat` (or open a terminal in this folder and run `python server.py`).
-4. Open `http://127.0.0.1:8000`.
-5. On the first launch, the terminal prints a randomly generated **local admin password**. Save it. It is also stored in `admin.secret` in this folder.
+Instead of managing parking manually, administrators can use Parking Partner to monitor parking spaces, manage vehicles and view parking reports in one place.
 
-No pip packages or internet connection are required for local use. The SQLite database is created automatically.
+---
 
-## Administrator controls
+## 📌 Project Overview
 
-- Open **Live parking map → Administrator controls**.
-- Enter the password printed at first startup.
-- Only a signed-in administrator can change zone capacity or manually record a violation.
-- Admin sessions use server-side random tokens in HttpOnly, SameSite=Strict cookies and expire after two hours.
-- Login attempts are rate-limited.
-- To reset a local admin password, stop the server, delete `admin.secret`, and restart. A new password is generated.
-- For deployment, set `PARKING_ADMIN_PASSWORD` to a strong password of at least 12 characters. Do not upload `admin.secret` or real secrets to GitHub.
+Finding an available parking space and managing vehicles in a busy campus can be difficult.
 
-## Included improvements
+Parking Partner addresses this problem by providing a centralized system that:
 
-- Occupancy percentage is shown alongside total, available, and occupied bays.
-- Admin-only capacity management and manual violation logging.
-- Existing expired-pass incident logging remains active.
-- Live dashboard refresh is scheduled only after the previous refresh completes; it does not stack interval requests.
-- `/health` endpoint for deployment health checks.
-- Configurable `HOST`, `PORT`, and `PARKING_DB_PATH` for hosting with persistent storage.
-- Input validation, database constraints, and transaction-based allocation remain in place.
+- Registers vehicle owners and their vehicles.
+- Manages parking permits and passes.
+- Assigns suitable parking slots to vehicles.
+- Records vehicle entry and exit.
+- Displays parking availability through a live parking map.
+- Generates parking reports and maintains incident records.
 
-## Cloud deployment
+The application uses Python for backend operations, SQLite for storing information, and HTML, CSS and JavaScript for the user interface.
 
-A `Dockerfile` and `render.yaml` are included as a deployment starting point. Create a Render web service from this folder/repository, provide a strong `PARKING_ADMIN_PASSWORD` in the service environment, and attach the persistent disk at `/var/data` (the supplied blueprint requests a 1 GB disk). The database path is `/var/data/parking.sqlite3`.
+---
 
-**Important:** Cloud deployment is not performed by creating a ZIP. It requires your own hosting account and environment secret. Do not deploy this SQLite build to an ephemeral filesystem; use the persistent disk configured in `render.yaml`.
+## ✨ Key Features
 
-## Payment gateway status
+### 1. Vehicle and Owner Registration
+- Register vehicle owners and their vehicles.
+- Store vehicle information in the database.
+- Prevent duplicate registrations.
 
-The existing app calculates the pay-per-use fee at checkout and records the fee in the parking session. A real online payment gateway is **not activated** in this package. It requires a merchant account and private API credentials (for example, Razorpay test/live keys). No fake "payment successful" screen is included. Add those credentials only through the hosting provider's secret environment settings, never in frontend HTML or a public repository.
+### 2. Parking Permit Management
+- Create and manage parking passes.
+- Support monthly and yearly permits.
+- Track expired permits and related incidents.
+
+### 3. Smart Parking Slot Allocation
+- Assign available parking spaces to vehicles.
+- Consider vehicle compatibility when allocating slots.
+- Prevent allocation when parking capacity is full.
+- Automatically release slots when vehicles exit.
+
+### 4. Live Parking Map
+- View the parking layout through a 3D-style parking map.
+- Monitor available and occupied parking spaces.
+- View total parking capacity.
+- Check parking occupancy percentage.
+
+### 5. Vehicle Entry and Exit Management
+- Record vehicle entry into the parking area.
+- Allocate an appropriate parking slot.
+- Record vehicle exit.
+- Calculate pay-per-use parking fees at checkout.
+
+### 6. Administrator Controls
+- Secure administrator login.
+- Manage parking zone capacity.
+- Manually record parking violations.
+- Protect administrative operations with server-side authentication.
+
+### 7. Reports and Incident Records
+- Maintain parking-related records.
+- Track expired-pass incidents.
+- Record parking violations.
+- View parking management information.
+
+---
+
+## 🛠️ Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| Python | Backend logic and application processing |
+| SQLite | Database management |
+| HTML | Webpage structure |
+| CSS | User interface styling |
+| JavaScript | Frontend interactions |
+| SQL | Database operations |
+
+---
+
+## 📸 Project Screenshots
+
+The following screenshots demonstrate the Parking Partner application interface and its features.
+
+![Parking Partner Screenshot 1](static/images/parking-01.png)
+
+![Parking Partner Screenshot 2](static/images/parking-02.png)
+
+![Parking Partner Screenshot 3](static/images/parking-03.png)
+
+![Parking Partner Screenshot 4](static/images/parking-04.png)
+
+![Parking Partner Screenshot 5](static/images/parking-05.png)
+
+![Parking Partner Screenshot 6](static/images/parking-06.png)
+
+![Parking Partner Screenshot 7](static/images/parking-07.png)
+
+![Parking Partner Screenshot 8](static/images/parking-08.png)
+
+![Parking Partner Screenshot 9](static/images/parking-09.png)
+
+---
+
+## 💻 How to Run the Project Locally
+
+
+### Requirements
+- Python 3.10 or newer.
+- Windows, macOS or Linux.
+- No additional Python packages are required for the supplied application.
+
+### Installation Steps
+
+1. Download or clone this repository.
+2. Extract the project files if downloaded as a ZIP.
+3. Open the project folder in your terminal.
+4. Start the application.
+
+**For Windows:**
+
+Double-click `start.bat`, or run:
+
+```bash
+python server.py
+```
+
+**For macOS/Linux:**
+
+Run:
+
+```bash
+python3 server.py
+```
+
+5. Open your browser and visit:
+
+```text
+http://127.0.0.1:8000
+```
+
+6. On the first launch, the terminal displays a randomly generated administrator password. Save it for administrator login.
+
+The password is also stored locally in `admin.secret`.
+
+---
+
+## 🔐 Administrator Controls
+
+Parking Partner provides restricted controls for administrators.
+
+To access them:
+
+1. Open the Live Parking Map.
+2. Navigate to Administrator Controls.
+3. Enter the administrator password.
+4. Manage parking zone capacity or record violations.
+
+**Security features include:**
+- Server-side administrator authentication.
+- Random session tokens.
+- HttpOnly and SameSite=Strict cookies.
+- Administrator sessions that expire after two hours.
+- Rate limiting for login attempts.
+
+To reset the local administrator password:
+
+1. Stop the server.
+2. Delete `admin.secret`.
+3. Restart the application.
+
+A new password will be generated.
+
+**Important:** Never upload administrator passwords or other private credentials to GitHub.
+
+---
+
+## ⚙️ Additional Technical Improvements
+
+The application also includes:
+
+- Occupancy percentage alongside total, available and occupied parking spaces.
+- Database constraints and input validation.
+- Transaction-based parking slot allocation.
+- Protection against exceeding parking capacity.
+- Automatic release of parking slots after vehicle checkout.
+- Scheduled dashboard refresh without overlapping refresh requests.
+- A `/health` endpoint for deployment health checks.
+- Configurable `HOST`, `PORT` and `PARKING_DB_PATH` settings.
+
+---
+
+## ☁️ Cloud Deployment
+
+The project includes a `Dockerfile` and `render.yaml` as a starting point for deployment using Render.
+
+To deploy:
+
+1. Create a Render web service using this repository.
+2. Configure a strong `PARKING_ADMIN_PASSWORD` environment variable.
+3. Attach a persistent disk at `/var/data`.
+4. Use `/var/data/parking.sqlite3` as the database path.
+
+**Important:** SQLite requires persistent storage in cloud deployments. Do not use an ephemeral filesystem for the production database.
+
+Cloud deployment requires your own hosting account and configuration.
+
+---
+
+## 💳 Payment Gateway Status
+
+The application currently calculates parking fees during checkout and records the amount in the parking session.
+
+A real online payment gateway is not yet integrated.
+
+Integration with a service such as Razorpay would require a merchant account and private API credentials.
+
+---
+
+## 🧪 Running Tests
+
+To run the project's automated tests, execute:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests cover:
+
+- Vehicle registration.
+- Duplicate registration prevention.
+- Parking slot allocation and release.
+- Occupied-capacity protection.
+- Expired parking pass incidents.
+- Parking violation validation.
+
+---
+
+## 🎯 Project Objective
+
+The main objective of Parking Partner is to simplify campus parking operations through automation, centralized vehicle management and real-time parking availability information.
+
+The project demonstrates how Python, databases and web technologies can work together to solve a practical parking management problem.
+
+---
+
+## 👨‍💻 Project
+
+**Project Name:** Parking Partner  
+**Category:** Smart Parking Management System  
+**Backend:** Python  
+**Database:** SQLite  
+**Frontend:** HTML, CSS and JavaScript
+
+**GitHub Repository:** [PP-Parking-Partner](https://github.com/dongalavivek12-source/PP-Parking-Partner)
+
 
 ## Tests
 
