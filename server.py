@@ -69,5 +69,5 @@ class Website(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parking.initialize()
     with ThreadingHTTPServer(("127.0.0.1", 8000), Website) as website:
-        print("Campus Parking is running at http://127.0.0.1:8000", flush=True)
+        print("Parking Partner is running at http://127.0.0.1:8000", flush=True)
         website.serve_forever()

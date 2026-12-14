@@ -1,15 +1,14 @@
-# 3D Facility Parking
+# Parking Partner
 
 A local interactive 3D parking website for campuses, offices and commercial buildings built with HTML, CSS, JavaScript, Python and SQLite.
 
 ## Run the website
 
 1. Extract the ZIP and open a terminal inside the extracted campus-parking folder.
-2. Run `python demo.py` to add fictional demo records. This step is optional.
-3. Run `python server.py`.
-4. Open **http://127.0.0.1:8000** in your browser.
+2. Run `python server.py`.
+3. Open **http://127.0.0.1:8000** in your browser.
 
-Use Python 3.10 or newer. If your computer uses the `python3` command, substitute it in steps 2 and 3. There are no external packages. The website stores data in `parking.sqlite3` next to the Python files.
+Use Python 3.10 or newer. If your computer uses the `python3` command, substitute it in step 2. There are no external packages. The website stores data in `parking.sqlite3` next to the Python files.
 
 ## Parking rules used in this project
 
@@ -18,26 +17,26 @@ Use Python 3.10 or newer. If your computer uses the `python3` command, substitut
 | Capacity | On a new database, each of the four zones starts with 10 two-wheeler, 10 four-wheeler, and 10 large-vehicle bays. Existing databases retain their saved capacities. Select a zone, set the counts by bay type, and click **Save capacity**. Each zone allows 1–50 bays in total. Shrinking a zone retires available bays and preserves occupied bays and historical records. |
 | Facility presets | Campus displays Student / Faculty / Visitor. Office displays Employee / Management / Visitor. Commercial displays Tenant / Building staff / Customer. These are display presets over the same local database, with zones A/B, C and D assigned to those groups respectively. |
 | Passes | Monthly ₹300 and yearly ₹3,000. The expiry date is exclusive. Renewals begin when the previous pass ends, or today when it has already expired. |
-| Allocation | The gate checks both access category and vehicle type. Motorcycles and scooters use two-wheeler bays. Cars and SUVs use four-wheeler bays. Vans, trucks, and buses use large-vehicle bays. Pay-per-use vehicles still use the visitor zone. |
+| Allocation | The gate checks both access category and vehicle type. Motorcycles and scooters use two-wheeler bays. Cars and SUVs use four-wheeler bays. Vans, trucks, and buses use large-vehicle bays. The registered category determines the preferred zones. When they have no compatible bay, the system tries the visitor zone and then the remaining zones. The pass determines the fee. If no compatible bay is available, the gate desk shows a notice without starting a session. |
 | Visitor fees | ₹20 per started hour with a one-hour minimum. A pass used at entry covers the session even if the pass expires before checkout. |
 | Payments | The website records prices and calculated fees. It has no payment gateway. |
 | Reports | Hourly parking counts are measured at each hour's start in the server's local time. Traffic counts entries and exits within the selected date. |
 
-Run locally with fictional details for the presentation. The website is designed for a single trusted gate desk on the local computer and uses no operator accounts.
+A new database starts with configured bays and no vehicle records. Register vehicles through the website to populate the map and reports. The website runs locally and uses no operator accounts.
 
 ## Explore the 3D model
 
-Choose a facility preset, then select Zone A, B, C or D. Each zone has separate sections for two-wheelers, four-wheelers, and large vehicles. Click a bay to see its type and, if occupied, the specific vehicle and plate. Rotate, zoom, or switch to a top-down view. On a fresh demo database, Zone D shows a car (**DEMO005**), scooter (**DEMO006**), and bus (**DEMO007**). Checkout removes that vehicle’s model.
+Choose a facility preset, then select Zone A, B, C or D. Each zone has separate sections for two-wheelers, four-wheelers, and large vehicles. Click a bay to see its type and, if occupied, the specific vehicle and plate. Rotate, zoom, or switch to a top-down view. Checking a vehicle out removes its illustration. The map and reports refresh while open in the browser.
 
 The model uses native CSS perspective and 3D transforms. Each bay on screen comes from one SQLite record. The JavaScript constructs the same bay tile for every enabled slot and adds a matching illustration cropped from the supplied reference sheet when there is an open session. The illustrations are embedded in the HTML and work offline. Existing databases automatically assign the Car type to earlier registrations because those records had no vehicle type field.
 
-## Five-minute demo
+## First parking session
 
-1. In **Gate desk**, look up **0000000001**. Explain why the owner appears once and the vehicle dropdown contains two plates.
-2. Check in **DEMO001** using its monthly pass. Point out that the slot map and occupied count update.
-3. Check out **DEMO001**. Its fee is ₹0 and its slot becomes available.
-4. Look up **0000000002** and try the pass for **DEMO003**. The website records an expired-pass incident. Select **Pay per use**, assign a visitor slot, then check out to show the minimum ₹20 fee.
-5. Select yesterday in **Reports**. The three fictional visitor sessions generated by the demo illustrate traffic and occupancy. For example, the 8:00–9:15 session counts at both 8:00 and 9:00. Its recorded fee is ₹40.
+1. Use the top navigation to open **Overview**, then choose your facility type.
+2. Open **Registration and passes** and register an owner and vehicle. Optionally issue a pass for an eligible vehicle.
+3. Go to **Gate desk**, find the vehicle by the owner's phone number, then select it and click **Assign slot**.
+4. Open **Live parking map** to see the assigned bay. Return to **Gate desk** to check the vehicle out.
+5. In **Parking reports**, select the session date to see traffic and parking history.
 
 ## Code walkthrough for the viva
 

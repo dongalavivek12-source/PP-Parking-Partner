@@ -198,20 +198,33 @@ def check_in(db, data):
                    (plate, now, "Expired pass presented at entry"))
         return {"message": "Expired pass recorded. Select pay-per-use to continue.", "notice": True}
     pass_id = permit["id"] if permit and attempted_pass else None
-    eligible = category if pass_id else "Visitor"
+    # The registration category sets priority. The pass only determines billing.
+    preferred = [row["id"] for row in db.execute(
+        "SELECT id FROM zones WHERE category = ? ORDER BY id", (category,)
+    )]
+    zone_label = ("Zone " if len(preferred) == 1 else "Zones ") + " and ".join(preferred)
     slot = db.execute("""
-        SELECT slots.code, slots.zone FROM slots JOIN zones ON zones.id = slots.zone
-        WHERE zones.category = ? AND slots.bay_type = ? AND slots.enabled = 1 AND NOT EXISTS (
+        SELECT slots.code, slots.zone, zones.category FROM slots
+        JOIN zones ON zones.id = slots.zone
+        WHERE slots.bay_type = ? AND slots.enabled = 1 AND NOT EXISTS (
             SELECT 1 FROM sessions WHERE slot = slots.code AND exited IS NULL
         )
-        ORDER BY slots.code LIMIT 1
-    """, (eligible, bay_type)).fetchone()
+        ORDER BY CASE WHEN zones.category = ? THEN 0
+                      WHEN zones.category = 'Visitor' THEN 1 ELSE 2 END,
+                 slots.zone, slots.code
+        LIMIT 1
+    """, (bay_type, category)).fetchone()
     if slot is None:
-        raise ValueError(f"No {bay_type.lower()} bay is available in the eligible zones.")
+        raise ValueError(f"{zone_label}: no {bay_type.lower()} bays available. "
+                         "All compatible bays are full or unavailable across the facility.")
     db.execute("INSERT INTO sessions(plate, slot, entered, pass_id) VALUES (?, ?, ?, ?)",
                (plate, slot["code"], now, pass_id))
     billing = "covered by pass" if pass_id else f"₹{RATE} per started hour"
-    return {"message": f"Assigned {slot['code']} in Zone {slot['zone']} · {vehicle_type} · {billing}."}
+    overflow = slot["category"] != category
+    message = f"Assigned {slot['code']} in Zone {slot['zone']} · {vehicle_type} · {billing}."
+    if overflow:
+        message = f"{zone_label}: no {bay_type.lower()} bays available. " + message
+    return {"message": message, "zone": slot["zone"], "overflow": overflow}
 
 
 def check_out(db, data):
