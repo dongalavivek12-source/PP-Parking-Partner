@@ -264,7 +264,7 @@ The project demonstrates how Python, databases and web technologies can work tog
 Run:
 
 ```bash
-python -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
 ```
 
 The tests cover registration, duplicate prevention, slot allocation/release, occupied-capacity protection, expired-pass incidents, and violation validation.
