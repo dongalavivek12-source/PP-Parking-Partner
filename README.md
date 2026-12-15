@@ -267,7 +267,7 @@ The project demonstrates how Python, databases and web technologies can work tog
 
 
 ## Tests
-
+## Tests are been proceesed
 Run:
 
 ```bash
