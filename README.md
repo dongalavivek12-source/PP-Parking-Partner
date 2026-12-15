@@ -55,11 +55,15 @@ The application uses Python for backend operations, SQLite for storing informati
 - Record vehicle exit.
 - Calculate pay-per-use parking fees at checkout.
 
-### 6. Administrator Controls
-- Secure administrator login.
-- Manage parking zone capacity.
-- Manually record parking violations.
-- Protect administrative operations with server-side authentication.
+### 6. Invite-Only Authentication and Administrator Controls
+- Users must sign in before accessing parking data or performing parking operations.
+- Public self-registration is disabled.
+- Administrators create email-bound invitation codes for Students or Staff.
+- Each invitation can be used once and expires after 48 hours.
+- Passwords are stored as PBKDF2-HMAC-SHA256 hashes, not plain text.
+- User sessions use random, HttpOnly, SameSite cookies and expire after two hours of inactivity.
+- Administrator-only controls manage parking zone capacity, create invitations, and record violations.
+- Login attempts are rate-limited and protected operations are checked by the Python backend.
 
 ### 7. Reports and Incident Records
 - Maintain parking-related records.
@@ -143,39 +147,38 @@ python3 server.py
 http://127.0.0.1:8000
 ```
 
-6. On the first launch, the terminal displays a randomly generated administrator password. Save it for administrator login.
+6. On the first launch, the terminal displays a randomly generated administrator password. Save it securely; it is also stored locally in `admin.secret` (which is excluded from Git and the supplied ZIP).
 
-The password is also stored locally in `admin.secret`.
+7. Open the website and choose **Admin login** on the sign-in screen. After signing in, open **Live parking map → Administrator controls → Invite a campus user**. Enter the person's email and account type. Share the generated invitation code privately with that person.
+
+8. The invited person chooses **Use invitation**, enters the same email address, invitation code, and a password of at least 12 characters. The invitation is single-use and expires after 48 hours.
 
 ---
 
-## 🔐 Administrator Controls
+## 🔐 Authentication and Access Control
 
-Parking Partner provides restricted controls for administrators.
+Parking Partner is invite-only. Visitors cannot create accounts without an administrator-issued invitation.
 
-To access them:
+**First administrator login (local):**
+- On first local startup, the application generates a random administrator password and prints it in the terminal.
+- The password is saved in `admin.secret` on that machine. Keep this file private and never commit it.
+- For Render, set a strong `PARKING_ADMIN_PASSWORD` environment variable (at least 12 characters) in the service settings.
 
-1. Open the Live Parking Map.
-2. Navigate to Administrator Controls.
-3. Enter the administrator password.
-4. Manage parking zone capacity or record violations.
+**Inviting users:**
+1. Sign in using the administrator password.
+2. Open **Live parking map → Administrator controls**.
+3. Use **Invite a campus user** to enter an email and select Student or Staff.
+4. Share the generated invitation code privately with the invited person.
+5. The invited person uses the invitation code and the same email to create an account with a password of at least 12 characters.
 
-**Security features include:**
-- Server-side administrator authentication.
-- Random session tokens.
-- HttpOnly and SameSite=Strict cookies.
-- Administrator sessions that expire after two hours.
-- Rate limiting for login attempts.
+Invitation codes are stored as hashes, are bound to the invited email, expire after 48 hours, and can be used once.
 
-To reset the local administrator password:
-
-1. Stop the server.
-2. Delete `admin.secret`.
-3. Restart the application.
-
-A new password will be generated.
-
-**Important:** Never upload administrator passwords or other private credentials to GitHub.
+**Protected operations:**
+- All parking API actions and private lookup/report data require an authenticated session.
+- Changing capacity, creating invitations, and recording violations require an administrator session.
+- Passwords are hashed using PBKDF2-HMAC-SHA256.
+- Sessions use random HttpOnly, SameSite cookies and a two-hour inactivity timeout.
+- Login attempts are rate-limited.
 
 ---
 
@@ -226,11 +229,15 @@ Integration with a service such as Razorpay would require a merchant account and
 To run the project's automated tests, execute:
 
 ```bash
-python -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
 ```
 
 The tests cover:
-
+- Unauthenticated access rejection.
+- Admin-only invitation creation.
+- Email-bound, single-use invitation registration.
+- User session access and logout.
+- Admin-only capacity changes.
 - Vehicle registration.
 - Duplicate registration prevention.
 - Parking slot allocation and release.

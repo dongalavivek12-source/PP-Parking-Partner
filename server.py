@@ -6,6 +6,8 @@ admin.secret and printed once at startup.
 """
 import hmac
 import json
+import hashlib
+import re
 import os
 import secrets
 import sqlite3
@@ -31,6 +33,7 @@ SESSION_SECONDS = 2 * 60 * 60
 LOGIN_WINDOW_SECONDS = 15 * 60
 MAX_LOGIN_ATTEMPTS = 5
 SESSIONS = {}
+USER_SESSIONS = {}
 LOGIN_ATTEMPTS = {}
 SESSION_LOCK = threading.Lock()
 
@@ -78,6 +81,55 @@ def session_is_valid(token):
         return True
 
 
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310000)
+    return salt.hex() + "$" + digest.hex()
+
+
+def password_matches(password, stored):
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                        bytes.fromhex(salt_hex), 310000).hex()
+        return hmac.compare_digest(candidate, digest_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def create_user_session(user_id, role, email):
+    token = secrets.token_urlsafe(32)
+    with SESSION_LOCK:
+        USER_SESSIONS[token] = {
+            "user_id": user_id, "role": role, "email": email,
+            "expires": time.time() + SESSION_SECONDS,
+        }
+    return token
+
+
+def get_user_session(token):
+    if not token:
+        return None
+    now = time.time()
+    with SESSION_LOCK:
+        session = USER_SESSIONS.get(token)
+        if not session:
+            return None
+        if session["expires"] <= now:
+            USER_SESSIONS.pop(token, None)
+            return None
+        session["expires"] = now + SESSION_SECONDS
+        return dict(session)
+
+
+def valid_email(value):
+    value = str(value or "").strip().lower()
+    if len(value) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+        raise ValueError("Enter a valid email address.")
+    return value
+
+
 class Website(BaseHTTPRequestHandler):
     def respond(self, status, content_type, body, extra_headers=()):
         self.send_response(status)
@@ -100,8 +152,26 @@ class Website(BaseHTTPRequestHandler):
         except Exception:
             return ""
 
+    def user_cookie_token(self):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+            return cookie["parking_session"].value if "parking_session" in cookie else ""
+        except Exception:
+            return ""
+
     def is_admin(self):
         return session_is_valid(self.cookie_token())
+
+    def current_user(self):
+        return get_user_session(self.user_cookie_token())
+
+    def is_authenticated(self):
+        return self.is_admin() or self.current_user() is not None
+
+    def set_session_cookie(self, name, token, max_age=SESSION_SECONDS):
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else ""
+        return f"{name}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}" + secure
 
     def require_same_origin(self):
         origin = self.headers.get("Origin")
@@ -125,7 +195,17 @@ class Website(BaseHTTPRequestHandler):
             self.json_response({"status": "ok"})
         elif url.path == "/api/admin/status":
             self.json_response({"authenticated": self.is_admin()})
+        elif url.path == "/api/auth/status":
+            user = self.current_user()
+            self.json_response({
+                "authenticated": self.is_admin() or user is not None,
+                "role": "admin" if self.is_admin() else (user["role"] if user else None),
+                "email": user["email"] if user else None,
+            })
         elif url.path in ("/api/lookup", "/api/dashboard"):
+            if not self.is_authenticated():
+                self.json_response({"message": "Please sign in to access Parking Partner."}, 401)
+                return
             query = parse_qs(url.query)
             try:
                 with parking.database() as db:
@@ -142,6 +222,91 @@ class Website(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         try:
+            if path in ("/api/auth/login", "/api/auth/register", "/api/auth/logout",
+                        "/api/admin/login", "/api/admin/logout", "/api/admin/invites") and not self.require_same_origin():
+                self.json_response({"message": "Request origin could not be verified."}, 403)
+                return
+
+            if path == "/api/auth/login":
+                data = self.read_json()
+                email = valid_email(data.get("email"))
+                password = str(data.get("password", ""))
+                ip = client_ip(self)
+                now = time.time()
+                attempts = [stamp for stamp in LOGIN_ATTEMPTS.get(ip, []) if now - stamp < LOGIN_WINDOW_SECONDS]
+                if len(attempts) >= MAX_LOGIN_ATTEMPTS:
+                    LOGIN_ATTEMPTS[ip] = attempts
+                    self.json_response({"message": "Too many login attempts. Try again in 15 minutes."}, 429)
+                    return
+                with parking.database() as db:
+                    user = db.execute("SELECT id, email, password_hash, role, active FROM users WHERE email = ?",
+                                      (email,)).fetchone()
+                if not user or not user["active"] or not password_matches(password, user["password_hash"]):
+                    attempts.append(now)
+                    LOGIN_ATTEMPTS[ip] = attempts
+                    self.json_response({"message": "Email or password is incorrect, or the account is inactive."}, 401)
+                    return
+                LOGIN_ATTEMPTS.pop(ip, None)
+                token = create_user_session(user["id"], user["role"], user["email"])
+                self.json_response({"authenticated": True, "role": user["role"], "email": user["email"]},
+                                   extra_headers=[("Set-Cookie", self.set_session_cookie("parking_session", token))])
+                return
+
+            if path == "/api/auth/register":
+                data = self.read_json()
+                email = valid_email(data.get("email"))
+                password = str(data.get("password", ""))
+                invite_code = str(data.get("invite_code", "")).strip()
+                if len(password) < 12 or len(password) > 256:
+                    raise ValueError("Choose a password containing at least 12 characters.")
+                if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}", invite_code):
+                    raise ValueError("Enter a valid invitation code.")
+                code_hash = hashlib.sha256(invite_code.encode()).hexdigest()
+                with parking.database(write=True) as db:
+                    invite = db.execute("""
+                        SELECT id, email, role FROM invites
+                        WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?
+                    """, (code_hash, int(time.time()))).fetchone()
+                    if not invite or invite["email"] != email:
+                        self.json_response({"message": "Invitation is invalid, expired, already used, or for another email."}, 400)
+                        return
+                    db.execute("INSERT INTO users(email, password_hash, role, active, created_at) VALUES (?, ?, ?, 1, ?)",
+                               (email, password_hash(password), invite["role"], int(time.time())))
+                    user_id = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()["id"]
+                    db.execute("UPDATE invites SET used_at = ? WHERE id = ?", (int(time.time()), invite["id"]))
+                token = create_user_session(user_id, invite["role"], email)
+                self.json_response({"authenticated": True, "role": invite["role"], "email": email},
+                                   extra_headers=[("Set-Cookie", self.set_session_cookie("parking_session", token))])
+                return
+
+            if path == "/api/auth/logout":
+                token = self.user_cookie_token()
+                with SESSION_LOCK:
+                    USER_SESSIONS.pop(token, None)
+                self.json_response({"authenticated": False},
+                                   extra_headers=[("Set-Cookie", self.set_session_cookie("parking_session", "", 0))])
+                return
+
+            if path == "/api/admin/invites":
+                if not self.is_admin():
+                    self.json_response({"message": "Administrator sign-in is required."}, 401)
+                    return
+                data = self.read_json()
+                email = valid_email(data.get("email"))
+                role = data.get("role")
+                if role not in ("student", "staff"):
+                    raise ValueError("Choose Student or Staff.")
+                code = secrets.token_urlsafe(24)
+                code_hash = hashlib.sha256(code.encode()).hexdigest()
+                with parking.database(write=True) as db:
+                    if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+                        raise ValueError("An account already exists for this email.")
+                    db.execute("INSERT INTO invites(email, role, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                               (email, role, code_hash, int(time.time()), int(time.time()) + 48 * 60 * 60))
+                self.json_response({"message": "Invitation created. Share this code privately; it expires in 48 hours.",
+                                    "email": email, "role": role, "invite_code": code})
+                return
+
             if path in ("/api/admin/login", "/api/admin/logout") and not self.require_same_origin():
                 self.json_response({"message": "Request origin could not be verified."}, 403)
                 return
@@ -164,8 +329,7 @@ class Website(BaseHTTPRequestHandler):
                 token = secrets.token_urlsafe(32)
                 with SESSION_LOCK:
                     SESSIONS[token] = now + SESSION_SECONDS
-                secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else ""
-                cookie = f"parking_admin={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_SECONDS}" + secure
+                cookie = self.set_session_cookie("parking_admin", token)
                 self.json_response({"authenticated": True, "message": "Admin access enabled."},
                                    extra_headers=[("Set-Cookie", cookie)])
                 return
@@ -181,6 +345,9 @@ class Website(BaseHTTPRequestHandler):
             action = ACTIONS.get(path)
             if action is None:
                 self.json_response({"message": "Action not found."}, 404)
+                return
+            if not self.is_authenticated():
+                self.json_response({"message": "Please sign in to use Parking Partner."}, 401)
                 return
             if path in ADMIN_ACTIONS:
                 if not self.require_same_origin():

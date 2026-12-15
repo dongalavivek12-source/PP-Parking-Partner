@@ -269,6 +269,23 @@ button:active,.button:active { transform:translateY(1px); }
 .admin-login input, .admin-login select { width:100%; }
 .admin-panel [hidden], .capacity-form[hidden], #incident-admin[hidden] { display:none !important; }
 .metric small { display:block; color:var(--muted, #64748b); font-size:.78rem; margin-top:.2rem; }
+
+/* Invite-only authentication gate */
+body:not(.authenticated) .site-header,
+body:not(.authenticated) main { visibility:hidden; pointer-events:none; }
+.auth-wall { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; overflow:auto;
+    padding:24px; background:var(--wash); }
+.auth-wall[hidden] { display:none; }
+.auth-card { width:min(470px,100%); background:var(--paper); border:1px solid var(--line);
+    border-radius:20px; padding:clamp(22px,4vw,34px); box-shadow:0 18px 55px #211f1c18; }
+.auth-card h1 { font-size:2rem; margin-bottom:8px; }
+.auth-card form { margin-top:18px; }
+.auth-tabs { display:flex; flex-wrap:wrap; gap:7px; margin:18px 0 8px; }
+.auth-tabs button { background:#e7eadf; color:#28392d; }
+.auth-tabs button[aria-pressed="true"] { background:var(--accent); color:white; }
+.auth-note { font-size:.88rem; margin-top:12px; }
+.auth-result { overflow-wrap:anywhere; padding:10px; background:#f1f3eb; border-radius:8px; }
+
 </style>
 </head>
 <body>
@@ -282,6 +299,7 @@ button:active,.button:active { transform:translateY(1px); }
 <a href="#registration">Registration and passes</a>
 <a href="#reports">Parking reports</a>
 </nav>
+<button type="button" id="user-logout" class="button secondary">Sign out</button>
 </div>
 </header>
 <main id="main-content" class="shell">
@@ -320,6 +338,14 @@ button:active,.button:active { transform:translateY(1px); }
 <button>Admin sign in</button>
 </form>
 <p id="admin-login-status" class="feedback" role="status"></p>
+<form id="invite-admin" class="admin-login" hidden>
+<h3>Invite a campus user</h3>
+<label>Email address<input name="email" type="email" maxlength="254" required placeholder="student@college.edu"></label>
+<label>Account type<select name="role"><option value="student">Student</option><option value="staff">Staff</option></select></label>
+<button>Create invitation</button>
+<p id="invite-admin-status" class="feedback" role="status"></p>
+<p id="invite-code-result" class="auth-result" hidden></p>
+</form>
 </section>
 <section class="panel" aria-labelledby="map-title">
 <div class="heading">
@@ -395,6 +421,39 @@ button:active,.button:active { transform:translateY(1px); }
 <div id="incidents"></div></div>
 </section>
 </main>
+
+<div id="auth-wall" class="auth-wall" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+  <section class="auth-card">
+    <div class="section-label">Parking Partner · Campus access</div>
+    <h1 id="auth-title">Sign in to continue</h1>
+    <p>Only accounts invited by your parking administrator can access this system.</p>
+    <div class="auth-tabs" role="group" aria-label="Authentication options">
+      <button type="button" data-auth-tab="login" aria-pressed="true">User login</button>
+      <button type="button" data-auth-tab="invite" aria-pressed="false">Use invitation</button>
+      <button type="button" data-auth-tab="admin" aria-pressed="false">Admin login</button>
+    </div>
+    <form id="user-login-form">
+      <label>Email address<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Sign in</button>
+      <p id="user-login-status" class="feedback" role="status"></p>
+    </form>
+    <form id="invite-register-form" hidden>
+      <label>Invitation code<input name="invite_code" autocomplete="off" required></label>
+      <label>Invited email address<input name="email" type="email" autocomplete="email" required></label>
+      <label>Create password (at least 12 characters)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+      <button>Create account</button>
+      <p id="invite-register-status" class="feedback" role="status"></p>
+    </form>
+    <form id="admin-auth-form" hidden>
+      <label>Administrator password<input name="password" type="password" minlength="12" autocomplete="current-password" required></label>
+      <button>Admin sign in</button>
+      <p id="admin-auth-status" class="feedback" role="status"></p>
+    </form>
+    <p class="auth-note">Need access? Ask your campus parking administrator for an invitation code.</p>
+  </section>
+</div>
+
 <script>
 const byId = id => document.getElementById(id);
 
@@ -407,6 +466,90 @@ async function request(path, data) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.message);
     return result;
+}
+
+function showAuthTab(tab) {
+    for (const name of ["login", "invite", "admin"]) {
+        const form = byId(name === "login" ? "user-login-form" :
+                          name === "invite" ? "invite-register-form" : "admin-auth-form");
+        form.hidden = name !== tab;
+        const button = document.querySelector(`[data-auth-tab="${name}"]`);
+        button.setAttribute("aria-pressed", String(name === tab));
+    }
+}
+for (const button of document.querySelectorAll("[data-auth-tab]")) {
+    button.addEventListener("click", () => showAuthTab(button.dataset.authTab));
+}
+function enterApplication(isAdmin) {
+    document.body.classList.add("authenticated");
+    byId("auth-wall").hidden = true;
+    setAdminState(isAdmin);
+    showPage();
+    refreshDashboard();
+}
+function leaveApplication() {
+    document.body.classList.remove("authenticated");
+    byId("auth-wall").hidden = false;
+    showAuthTab("login");
+    setAdminState(false);
+}
+byId("user-logout").addEventListener("click", async () => {
+    try {
+        await request("/api/auth/logout", {});
+        await request("/api/admin/logout", {});
+    } catch (_) { /* local session cookies are cleared on the server where applicable */ }
+    leaveApplication();
+});
+byId("user-login-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+        const data = Object.fromEntries(new FormData(form));
+        await request("/api/auth/login", data);
+        form.reset();
+        feedback("user-login-status", "");
+        enterApplication(false);
+    } catch (error) {
+        feedback("user-login-status", error.message, true);
+    } finally { button.disabled = false; }
+});
+byId("invite-register-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+        const data = Object.fromEntries(new FormData(form));
+        await request("/api/auth/register", data);
+        form.reset();
+        feedback("invite-register-status", "Account created. You are now signed in.");
+        enterApplication(false);
+    } catch (error) {
+        feedback("invite-register-status", error.message, true);
+    } finally { button.disabled = false; }
+});
+byId("admin-auth-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+        const data = Object.fromEntries(new FormData(form));
+        await request("/api/admin/login", data);
+        form.reset();
+        enterApplication(true);
+    } catch (error) {
+        feedback("admin-auth-status", error.message, true);
+    } finally { button.disabled = false; }
+});
+async function refreshAuthStatus() {
+    try {
+        const result = await request("/api/auth/status");
+        if (result.authenticated) enterApplication(result.role === "admin");
+        else leaveApplication();
+    } catch (_) { leaveApplication(); }
 }
 
 function element(tag, text, className) {
@@ -445,6 +588,7 @@ function setAdminState(authenticated) {
     byId("capacity").hidden = !authenticated;
     byId("capacity-status").hidden = !authenticated;
     byId("incident-admin").hidden = !authenticated;
+    byId("invite-admin").hidden = !authenticated;
 }
 
 async function refreshAdminStatus() {
@@ -467,11 +611,21 @@ bindForm("admin-login", async ({password}, form) => {
 byId("admin-logout").addEventListener("click", async () => {
     try {
         const result = await request("/api/admin/logout", {});
+        await request("/api/auth/logout", {});
         setAdminState(false);
         feedback("admin-login-status", result.message);
+        leaveApplication();
     } catch (error) {
         feedback("admin-login-status", error.message, true);
     }
+});
+
+bindForm("invite-admin", async ({email, role}, form) => {
+    const result = await request("/api/admin/invites", {email, role});
+    feedback("invite-admin-status", result.message);
+    const output = byId("invite-code-result");
+    output.hidden = false;
+    output.textContent = `Invitation for ${result.email} (${result.role}): ${result.invite_code}`;
 });
 
 bindForm("lookup", async ({phone}) => {
@@ -689,7 +843,7 @@ function showPage() {
         else link.removeAttribute("aria-current");
     }
     window.scrollTo(0, 0);
-    if (current === "map" || current === "reports") refreshDashboard();
+    if (document.body.classList.contains("authenticated") && (current === "map" || current === "reports")) refreshDashboard();
 }
 
 for (const button of document.querySelectorAll("[data-facility]")) {
@@ -762,6 +916,7 @@ for (const image of document.querySelectorAll("[data-vehicle-art]")) {
     image.src = vehicleImages[image.dataset.vehicleArt];
 }
 showPage();
+refreshAuthStatus();
 refreshAdminStatus();
 
 // Schedule the next refresh only after the previous refresh finishes. This avoids
@@ -770,7 +925,8 @@ let liveRefreshTimer = null;
 function scheduleLiveRefresh() {
     if (liveRefreshTimer !== null) clearTimeout(liveRefreshTimer);
     liveRefreshTimer = null;
-    const activePage = !byId("map").hidden || !byId("reports").hidden;
+    const activePage = document.body.classList.contains("authenticated") &&
+        (!byId("map").hidden || !byId("reports").hidden);
     if (document.hidden || !activePage) return;
     liveRefreshTimer = setTimeout(async () => {
         liveRefreshTimer = null;

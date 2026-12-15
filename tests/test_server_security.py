@@ -93,5 +93,69 @@ class AdminApiSecurityTests(unittest.TestCase):
         self.assertEqual(status, 401)
 
 
+    def test_public_parking_actions_and_private_data_require_login(self):
+        status, _, _ = self.call("/api/dashboard")
+        self.assertEqual(status, 401)
+        status, _, _ = self.call("/api/register", {
+            "name": "Test User", "phone": "9876543210", "category": "Student",
+            "vehicle_type": "Car", "plate": "TS09AB1234"
+        })
+        self.assertEqual(status, 401)
+        status, _, _ = self.call("/api/admin/invites", {
+            "email": "student@example.edu", "role": "student"
+        })
+        self.assertEqual(status, 401)
+
+    def test_invitation_is_admin_only_email_bound_and_single_use(self):
+        status, headers, _ = self.call(
+            "/api/admin/login", {"password": "IntegrationTestPassword!123"}
+        )
+        self.assertEqual(status, 200)
+        admin_cookie = headers.get("Set-Cookie").split(";", 1)[0]
+
+        status, _, body = self.call("/api/admin/invites", {
+            "email": "student@example.edu", "role": "student"
+        }, admin_cookie)
+        self.assertEqual(status, 200)
+        invite = json.loads(body)["invite_code"]
+
+        status, _, _ = self.call("/api/auth/register", {
+            "invite_code": invite, "email": "someone-else@example.edu",
+            "password": "LongSecurePassword!123"
+        })
+        self.assertEqual(status, 400)
+
+        status, headers, body = self.call("/api/auth/register", {
+            "invite_code": invite, "email": "student@example.edu",
+            "password": "LongSecurePassword!123"
+        })
+        self.assertEqual(status, 200)
+        user_cookie = headers.get("Set-Cookie").split(";", 1)[0]
+        self.assertEqual(json.loads(body)["role"], "student")
+
+        status, _, _ = self.call("/api/auth/register", {
+            "invite_code": invite, "email": "student@example.edu",
+            "password": "AnotherSecurePassword!123"
+        })
+        self.assertEqual(status, 400)
+
+        status, _, _ = self.call("/api/register", {
+            "name": "Test User", "phone": "9876543210", "category": "Student",
+            "vehicle_type": "Car", "plate": "TS09AB1234"
+        }, user_cookie)
+        self.assertEqual(status, 200)
+
+        status, _, _ = self.call("/api/capacity", {
+            "zone": "A",
+            "capacity": {"Two-wheeler": 10, "Four-wheeler": 10, "Large vehicle": 10}
+        }, user_cookie)
+        self.assertEqual(status, 401)
+
+        status, _, _ = self.call("/api/auth/logout", {}, user_cookie)
+        self.assertEqual(status, 200)
+        status, _, _ = self.call("/api/dashboard", cookie=user_cookie)
+        self.assertEqual(status, 401)
+
+
 if __name__ == "__main__":
     unittest.main()
